@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "LinkedIn Markdown Formatter",
+  "version": "1.0.0",
+  "description": "Converts Markdown and rich-text pastes into LinkedIn-ready Unicode text while preserving bold, italic, bullets, and code blocks.",
+  "permissions": ["storage", "clipboardWrite"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "LinkedIn Markdown Formatter",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.linkedin.com/*", "https://linkedin.com/*"],
+      "js": ["formatter.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

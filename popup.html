@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LinkedIn Markdown Formatter</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div>
+      <h1>LinkedIn Formatter</h1>
+      <p class="subtitle">Keep bold, italic, bullets &amp; code blocks on paste</p>
+    </div>
+    <label class="switch" title="Auto-format pastes on linkedin.com">
+      <input type="checkbox" id="enabled" />
+      <span class="slider"></span>
+    </label>
+  </header>
+
+  <section class="controls">
+    <div class="control-row">
+      <label for="codeBlockStyle">Code block style</label>
+      <select id="codeBlockStyle">
+        <option value="boxed">Boxed card</option>
+        <option value="leftbar">Left bar (│)</option>
+        <option value="minimal">Minimal monospace</option>
+      </select>
+    </div>
+
+    <div class="control-row">
+      <label for="inlineCodeStyle">Inline `code`</label>
+      <select id="inlineCodeStyle">
+        <option value="mono">Monospace</option>
+        <option value="plain">Plain text</option>
+      </select>
+    </div>
+
+    <div class="checkbox-row">
+      <label>
+        <input type="checkbox" id="showCodeLanguage" />
+        Show language label on code blocks
+      </label>
+    </div>
+  </section>
+
+  <section class="converter">
+    <div class="label-row">
+      <label for="input">Try / convert Markdown</label>
+      <button id="clearBtn" type="button" class="link-btn">Clear</button>
+    </div>
+    <textarea id="input" rows="5" placeholder="Paste Markdown or rich text here..."></textarea>
+
+    <div class="label-row">
+      <label for="output">LinkedIn-ready preview</label>
+      <span id="status" class="status"></span>
+    </div>
+    <textarea id="output" rows="6" readonly placeholder="Formatted Unicode text appears here..."></textarea>
+
+    <button id="copyBtn" type="button" class="primary-btn">Copy for LinkedIn</button>
+  </section>
+
+  <footer class="footer">
+    Auto-formats when pasting into any composer on <code>linkedin.com</code>.
+  </footer>
+
+  <script src="formatter.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
