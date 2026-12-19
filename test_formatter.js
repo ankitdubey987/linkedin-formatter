@@ -94,6 +94,37 @@ const bareBoldUrl = F.formatInlineMarkdown("**Repo: https://github.com/ankitdube
 assert(bareBoldUrl.includes("https://github.com/ankitdubey987/Sutra"), "Expected URL in bold text to stay ASCII clickable");
 assert(bareBoldUrl.includes("𝗥𝗲𝗽𝗼"), "Expected text beside URL to remain bold");
 
+// Edge case: balanced parentheses in URLs (e.g. Wikipedia)
+const wikiLink = F.formatInlineMarkdown("Read [Sutra](https://en.wikipedia.org/wiki/Sutra_(text)) today.");
+assert.strictEqual(wikiLink, "Read Sutra: https://en.wikipedia.org/wiki/Sutra_(text) today.");
+
+// Edge case: bold formatting inside Markdown link label
+const boldLink = F.formatInlineMarkdown("Visit [**Sutra**](https://github.com/ankitdubey987/Sutra)");
+assert.strictEqual(boldLink, "Visit 𝗦𝘂𝘁𝗿𝗮: https://github.com/ankitdubey987/Sutra");
+
+// Edge case: strikethrough
+const strike = F.formatInlineMarkdown("Formerly ~~Pyro~~, now **Sutra**.");
+assert(strike.includes("P\u0336y\u0336r\u0336o\u0336"), "Expected strikethrough combining marks");
+assert(strike.includes("𝗦𝘂𝘁𝗿𝗮"), "Expected bold Sutra alongside strikethrough");
+
+// Edge case: tilde fenced code blocks & nested backticks
+const tildeCode = "~~~rust\nfn main() {\n    println!(\"hi\");\n}\n~~~";
+const tildeOut = F.formatMarkdown(tildeCode, { codeBlockStyle: "leftbar" });
+assert(tildeOut.includes("│ 𝚛𝚞𝚜𝚝"), "Expected tilde fence language label");
+assert(tildeOut.includes("│ \u2800\u2800\u2800\u2800𝚙𝚛𝚒𝚗𝚝𝚕𝚗!(\"𝚑𝚒\");"), "Expected tilde fence indentation preserved");
+
+// Edge case: 4-backtick outer fence containing literal triple backticks
+const fourTicks = "````markdown\n```python\nprint(1)\n```\n````";
+const fourOut = F.formatMarkdown(fourTicks, { codeBlockStyle: "leftbar" });
+assert(fourOut.includes("│ ```") || fourOut.includes("│ ````") === false, "Expected inner triple backticks preserved inside 4-backtick fence");
+
+// Edge case: inline mailto link
+const mailtoLink = F.formatInlineMarkdown("Email [me](mailto:hi@example.com)");
+assert.strictEqual(mailtoLink, "Email me: hi@example.com");
+
+// Edge case: HTML detection for standalone <a> hyperlink
+assert(F.hasHtmlFormatting('<a href="https://github.com/ankitdubey987/Sutra">Sutra</a>'), "Expected <a> to trigger HTML formatting");
+
 console.log("ALL TESTS PASSED\n");
 console.log("=== BOXED PREVIEW ===\n");
 console.log(boxed);

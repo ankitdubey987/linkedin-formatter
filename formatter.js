@@ -43,6 +43,15 @@
     return out;
   }
 
+  function toStrikethrough(text) {
+    if (!text) return text;
+    let out = "";
+    for (const ch of text) {
+      out += ch === " " ? " " : ch + "\u0336";
+    }
+    return out;
+  }
+
   function preserveLeadingSpaces(line) {
     // Use Braille Pattern Blank (\u2800) for leading indentation.
     // Match regular spaces, tabs, NBSP (\u00A0), and Unicode spaces emitted by syntax highlighters
@@ -166,8 +175,9 @@
     });
 
     // 2. Markdown links: [label](url) — keep the URL plain ASCII so LinkedIn auto-links it.
+    // Supports balanced parentheses in URLs (e.g., Wikipedia links) and inline formatting inside labels.
     s = s.replace(
-      /\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/gi,
+      /\[([^\]]+)\]\(((?:https?:\/\/|mailto:)(?:[^\s()]|\([^\s()]*\))+)\)/gi,
       (_, label, url) => {
         const cleanLabel = label.trim();
         const isSameUrl =
@@ -175,9 +185,14 @@
         if (isSameUrl) {
           return stash(formatHyperlink(cleanLabel, url));
         }
+        // Format inline bold/italic inside the link label (e.g. [**Sutra**](url))
+        const formattedLabel = cleanLabel
+          .replace(/(\*\*\*|___)(?=\S)(.+?)(?<=\S)\1/g, (__, ___, t) => applyStyle(t, "boldItalic"))
+          .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, (__, ___, t) => applyStyle(t, "bold"))
+          .replace(/(^|[\s([{"'])\*(?=\S)([^*\n]+?)(?<=\S)\*(?=$|[\s.,;:!?)\]}"'])/g, (__, pre, t) => pre + applyStyle(t, "italic"));
         const styledLabel = forceStyle
-          ? toStyledUnicode(cleanLabel, forceStyle)
-          : cleanLabel;
+          ? toStyledUnicode(formattedLabel, forceStyle)
+          : formattedLabel;
         return stash(formatHyperlink(styledLabel, url));
       }
     );
@@ -186,7 +201,12 @@
     // Exclude markdown emphasis chars (*, _, `) from trailing URL capture so **Repo: https://...** splits cleanly.
     s = s.replace(/(https?:\/\/[^\s<>()*`]+[^\s<>()*`.,;:!?'"_])/gi, (url) => stash(url));
 
-    // 4. Bold + italic: ***text*** or ___text___
+    // 4. Strikethrough: ~~text~~
+    s = s.replace(/~~(?=\S)([^~\n]+?)(?<=\S)~~/g, (_, txt) =>
+      stash(toStrikethrough(txt))
+    );
+
+    // 5. Bold + italic: ***text*** or ___text___
     s = s.replace(/(\*\*\*|___)(?=\S)(.+?)(?<=\S)\1/g, (_, __, txt) =>
       applyStyle(txt, "boldItalic")
     );
@@ -226,28 +246,37 @@
     const blocks = [];
 
     let inCode = false;
+    let codeFenceChar = "";
+    let codeFenceLen = 0;
     let codeLang = "";
     let codeLines = [];
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      const fenceMatch = line.match(/^\s*```([A-Za-z0-9_+#.-]*)\s*$/);
+      const fenceMatch = line.match(/^\s*(`{3,}|~{3,})([A-Za-z0-9_+#.-]*)\s*$/);
 
       if (fenceMatch) {
+        const marker = fenceMatch[1];
+        const info = fenceMatch[2] || "";
         if (!inCode) {
           inCode = true;
-          codeLang = fenceMatch[1] || "";
+          codeFenceChar = marker[0];
+          codeFenceLen = marker.length;
+          codeLang = info;
           codeLines = [];
-        } else {
+          continue;
+        } else if (marker[0] === codeFenceChar && marker.length >= codeFenceLen && !info) {
           blocks.push({
             type: "code",
             text: formatCodeBlock(codeLines.join("\n"), codeLang, opts),
           });
           inCode = false;
+          codeFenceChar = "";
+          codeFenceLen = 0;
           codeLang = "";
           codeLines = [];
+          continue;
         }
-        continue;
       }
 
       if (inCode) {
@@ -357,6 +386,58 @@
       return m ? m[1] : "";
     }
 
+    function extractPreText(el) {
+      let out = "";
+      for (const child of el.childNodes) {
+        if (child.nodeType === 3) {
+          out += child.nodeValue || "";
+        } else if (child.nodeType === 1) {
+          const t = child.tagName.toLowerCase();
+          if (t === "br") {
+            out += "\n";
+          } else if (t === "div" || t === "p" || t === "li") {
+            if (out && !out.endsWith("\n")) out += "\n";
+            out += extractPreText(child);
+            if (!out.endsWith("\n")) out += "\n";
+          } else {
+            out += extractPreText(child);
+          }
+        }
+      }
+      return out;
+    }
+
+    function walkList(listEl, ctx, depth) {
+      const tag = listEl.tagName.toLowerCase();
+      const items = [];
+      let idx = 1;
+      const pad = "  ".repeat(depth);
+      for (const child of listEl.children) {
+        if (!child.tagName || child.tagName.toLowerCase() !== "li") continue;
+        const inlineParts = [];
+        const nestedLists = [];
+        for (const sub of child.childNodes) {
+          if (
+            sub.nodeType === 1 &&
+            (sub.tagName.toLowerCase() === "ul" || sub.tagName.toLowerCase() === "ol")
+          ) {
+            nestedLists.push(sub);
+          } else {
+            inlineParts.push(walk(sub, ctx));
+          }
+        }
+        const text = inlineParts.join("").trim().replace(/\n+/g, " ");
+        if (text) {
+          items.push(tag === "ol" ? `${pad}${idx++}. ${text}` : `${pad}- ${text}`);
+        }
+        for (const nested of nestedLists) {
+          const nestedMd = walkList(nested, ctx, depth + 1);
+          if (nestedMd) items.push(nestedMd);
+        }
+      }
+      return items.join("\n");
+    }
+
     function walk(node, ctx) {
       if (node.nodeType === 3) {
         // Text node
@@ -378,7 +459,7 @@
       if (tag === "pre") {
         const codeChild = node.querySelector("code");
         const lang = extractLang(codeChild, node);
-        const raw = (codeChild || node).textContent || "";
+        const raw = extractPreText(codeChild || node);
         return `\n\n\`\`\`${lang}\n${raw.replace(/\n+$/, "")}\n\`\`\`\n\n`;
       }
 
@@ -445,18 +526,14 @@
         return `\n\n${quoted}\n\n`;
       }
 
+      if (tag === "s" || tag === "del" || tag === "strike") {
+        const inner = walkChildren(node, ctx);
+        return inner.trim() ? `~~${inner}~~` : inner;
+      }
+
       if (tag === "ul" || tag === "ol") {
-        const items = [];
-        let idx = 1;
-        for (const child of node.children) {
-          if (child.tagName && child.tagName.toLowerCase() === "li") {
-            const text = walkChildren(child, ctx).trim().replace(/\n+/g, " ");
-            if (text) {
-              items.push(tag === "ol" ? `${idx++}. ${text}` : `- ${text}`);
-            }
-          }
-        }
-        return items.length ? `\n\n${items.join("\n")}\n\n` : "";
+        const listMd = walkList(node, ctx, 0);
+        return listMd ? `\n\n${listMd}\n\n` : "";
       }
 
       if (tag === "p" || tag === "div" || tag === "section" || tag === "article") {
@@ -483,19 +560,20 @@
   function hasMarkdownSignals(text) {
     if (!text) return false;
     return (
-      /```[\s\S]*?```/.test(text) ||
+      /(?:`{3,}|~{3,})[\s\S]*?(?:`{3,}|~{3,})/.test(text) ||
       /\*\*[^*\n]+\*\*/.test(text) ||
+      /~~[^~\n]+~~/.test(text) ||
       /`[^`\n]+`/.test(text) ||
       /^#{1,6}\s+/m.test(text) ||
       /^\s*[-*+]\s+/m.test(text) ||
-      /\[[^\]]+\]\(https?:\/\/[^\s)]+\)/.test(text) ||
+      /\[[^\]]+\]\((?:https?:\/\/|mailto:)[^\s)]+\)/i.test(text) ||
       /^>\s+/m.test(text)
     );
   }
 
   function hasHtmlFormatting(html) {
     if (!html) return false;
-    return /<(strong|b|em|i|code|pre|ul|ol|li|h[1-6]|blockquote)\b/i.test(html);
+    return /<(strong|b|em|i|s|del|strike|code|pre|ul|ol|li|h[1-6]|blockquote|a)\b/i.test(html);
   }
 
   // Restore leading indentation for code lines if HTML extraction stripped it
@@ -519,9 +597,9 @@
       .split("\n")
       .map((line) => {
         const barMatch = line.match(/^(│\s?)([^\u2800].*)$/);
-        if (!barMatch) return line;
-        const prefix = barMatch[1];
-        const content = barMatch[2];
+        const prefix = barMatch ? barMatch[1] : "";
+        const content = barMatch ? barMatch[2] : line;
+        if (!content || content.startsWith("\u2800")) return line;
         // Reverse monospace lookup only for matching plain-text key
         const ascii = Array.from(content)
           .map((ch) => {
@@ -533,6 +611,8 @@
           })
           .join("")
           .trim();
+        // Only apply to lines that actually contain monospace characters (avoids touching prose)
+        if (!barMatch && ascii === content.trim()) return line;
         const indent = indentByLine.get(ascii);
         return indent ? prefix + indent + content : line;
       })
