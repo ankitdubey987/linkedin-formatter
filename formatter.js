@@ -167,6 +167,38 @@
         .join("");
     };
 
+    // Handle nested emphasis (e.g. **bold with *italic* inside** or *italic with **bold** inside*)
+    // by promoting the overlapping span to Sans-Serif Bold Italic Unicode.
+    const applyNestedStyle = (txt, outerStyle) => {
+      if (forceStyle) {
+        return applyStyle(
+          txt
+            .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+            .replace(/(^|[\s([{"'])\*(?=\S)([^*\n]+?)(?<=\S)\*(?=$|[\s.,;:!?)\]}"'])/g, "$1$2")
+            .replace(/(^|[\s([{"'])_(?=\S)([^_\n]+?)(?<=\S)_(?=$|[\s.,;:!?)\]}"'])/g, "$1$2"),
+          forceStyle
+        );
+      }
+
+      let inner = txt;
+      if (outerStyle === "bold") {
+        inner = inner.replace(
+          /(^|[\s([{"'])\*(?=\S)([^*\n]+?)(?<=\S)\*(?=$|[\s.,;:!?)\]}"'])/g,
+          (_, pre, sub) => pre + stash(applyStyle(sub, "boldItalic"))
+        );
+        inner = inner.replace(
+          /(^|[\s([{"'])_(?=\S)([^_\n]+?)(?<=\S)_(?=$|[\s.,;:!?)\]}"'])/g,
+          (_, pre, sub) => pre + stash(applyStyle(sub, "boldItalic"))
+        );
+      } else if (outerStyle === "italic") {
+        inner = inner.replace(
+          /(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g,
+          (_, __, sub) => stash(applyStyle(sub, "boldItalic"))
+        );
+      }
+      return applyStyle(inner, outerStyle);
+    };
+
     // 1. Inline code: ``code`` or `code`
     let s = line.replace(/`([^`\n]+)`/g, (_, code) => {
       const rendered =
@@ -211,17 +243,17 @@
       applyStyle(txt, "boldItalic")
     );
 
-    // 5. Bold: **text** or __text__
+    // 6. Bold: **text** or __text__ (supports nested *italic*)
     s = s.replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, (_, __, txt) =>
-      applyStyle(txt, "bold")
+      applyNestedStyle(txt, "bold")
     );
 
-    // 6. Italic: *text* or _text_ (avoid matching snake_case identifiers)
+    // 7. Italic: *text* or _text_ (avoid matching snake_case identifiers; supports nested **bold**)
     s = s.replace(/(^|[\s([{"'])\*(?=\S)([^*\n]+?)(?<=\S)\*(?=$|[\s.,;:!?)\]}"'])/g, (_, pre, txt) =>
-      pre + applyStyle(txt, "italic")
+      pre + applyNestedStyle(txt, "italic")
     );
     s = s.replace(/(^|[\s([{"'])_(?=\S)([^_\n]+?)(?<=\S)_(?=$|[\s.,;:!?)\]}"'])/g, (_, pre, txt) =>
-      pre + applyStyle(txt, "italic")
+      pre + applyNestedStyle(txt, "italic")
     );
 
     // 7. Apply heading/forced style only to remaining plain text (never touching stashed URLs/code).

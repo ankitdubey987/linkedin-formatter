@@ -125,6 +125,21 @@ assert.strictEqual(mailtoLink, "Email me: hi@example.com");
 // Edge case: HTML detection for standalone <a> hyperlink
 assert(F.hasHtmlFormatting('<a href="https://github.com/ankitdubey987/Sutra">Sutra</a>'), "Expected <a> to trigger HTML formatting");
 
+// Edge case: nested bold + italic inline Markdown
+const nestedBoldItalic = F.formatInlineMarkdown("**bold with *italic* inside**");
+assert.strictEqual(
+  nestedBoldItalic,
+  `${F.toStyledUnicode("bold with ", "bold")}${F.toStyledUnicode("italic", "boldItalic")}${F.toStyledUnicode(" inside", "bold")}`
+);
+
+const nestedBoldStrike = F.formatInlineMarkdown("**bold with ~~old~~ inside**");
+assert(nestedBoldStrike.includes("o\u0336l\u0336d\u0336"), "Expected strikethrough preserved inside bold");
+assert(nestedBoldStrike.includes(F.toStyledUnicode("bold with ", "bold")), "Expected surrounding bold text preserved");
+
+const nestedBoldCode = F.formatInlineMarkdown("**use `own` here**");
+assert(nestedBoldCode.includes(F.toStyledUnicode("own", "mono")), "Expected inline code monospace preserved inside bold");
+assert(nestedBoldCode.includes(F.toStyledUnicode("use ", "bold")), "Expected bold text around inline code preserved");
+
 console.log("ALL TESTS PASSED\n");
 console.log("=== BOXED PREVIEW ===\n");
 console.log(boxed);
